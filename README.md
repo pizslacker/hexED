@@ -1,4 +1,4 @@
-# hexed
+# hexED
 
 ![hexed](images/hexed.png)
 
