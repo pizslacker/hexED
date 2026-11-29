@@ -102,4 +102,50 @@ bool buf_redo(hexed_state_t *st);
 void       inspect_at(const hexed_state_t *st, size_t offset, inspector_values_t *out);
 byte_tag_t inspect_tag_byte(const hexed_state_t *st, size_t offset, const char **desc_out);
 
+/* Key codes */
+enum {
+    KEY_NULL = 0,
+    KEY_CTRL_E = 5,
+    KEY_CTRL_G = 7,
+    KEY_BACKSPACE = 8,
+    KEY_TAB = 9,
+    KEY_ENTER = 13,
+    KEY_CTRL_Q = 17,
+    KEY_CTRL_R = 18,
+    KEY_CTRL_S = 19,
+    KEY_CTRL_Z = 26,
+    KEY_ESC = 27,
+    KEY_DEL_CHAR = 127,
+    KEY_ARROW_LEFT = 1000,
+    KEY_ARROW_RIGHT,
+    KEY_ARROW_UP,
+    KEY_ARROW_DOWN,
+    KEY_DEL,
+    KEY_HOME,
+    KEY_END,
+    KEY_PAGE_UP,
+    KEY_PAGE_DOWN,
+    KEY_INSERT,
+    KEY_MOUSE_CLICK
+};
+
+typedef struct {
+    int key;
+    int mouse_x;
+    int mouse_y;
+} input_event_t;
+
+/* terminal.c */
+bool          term_enable_raw_mode(void);
+void          term_disable_raw_mode(void);
+bool          term_get_window_size(int *rows, int *cols);
+input_event_t term_read_event(void);
+bool          term_prompt(hexed_state_t *st, const char *prompt, char *out_buf, size_t out_cap);
+
+/* search.c */
+bool search_find_next(const hexed_state_t *st, const char *query, size_t start_offset, size_t *match_out);
+
+/* render.c */
+void render_refresh_screen(hexed_state_t *st);
+
 #endif /* HEXED_H */
