@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define HEXED_VERSION "0.1.0"
+#define HEXED_VERSION "0.5.0"
 
 typedef enum {
     EDIT_FOCUS_HEX = 0,
