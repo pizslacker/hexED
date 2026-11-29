@@ -75,7 +75,7 @@ static void handle_mouse_click(hexed_state_t *st, int mx, int my) {
 }
 
 static void print_usage(const char *prog) {
-    fprintf(stderr, "Usage: %s [-r] [-v] <file> [+OFFSET]\n", prog);
+    fprintf(stderr, "Usage: %s [-r] [-v] [<file> [+OFFSET]]\n", prog);
 }
 
 int main(int argc, char **argv) {
@@ -110,26 +110,26 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (!filepath) {
-        print_usage(argv[0]);
-        return 1;
-    }
-
     hexed_state_t st;
     if (!buf_init(&st)) {
         fprintf(stderr, "hexed: memory allocation failed\n");
         return 1;
     }
 
-    if (!buf_load_file(&st, filepath)) {
-        fprintf(stderr, "hexed: cannot open '%s': %s\n", filepath, strerror(errno));
-        buf_free(&st);
-        return 1;
-    }
-
-    if (force_ro) st.read_only = true;
-    if (st.size > 0) {
-        st.cursor = (start_offset < st.size) ? start_offset : st.size - 1;
+    if (!filepath) {
+        /* Launch with an empty buffer to display the centered splash screen */
+        st.cursor = 0;
+        if (force_ro) st.read_only = true;
+    } else {
+        if (!buf_load_file(&st, filepath)) {
+            fprintf(stderr, "hexed: cannot open '%s': %s\n", filepath, strerror(errno));
+            buf_free(&st);
+            return 1;
+        }
+        if (force_ro) st.read_only = true;
+        if (st.size > 0) {
+            st.cursor = (start_offset < st.size) ? start_offset : st.size - 1;
+        }
     }
 
     struct sigaction sa;
@@ -175,12 +175,27 @@ int main(int argc, char **argv) {
             case KEY_CTRL_S:
                 if (st.read_only) {
                     snprintf(st.status_msg, sizeof(st.status_msg), "File is read-only.");
-                } else if (buf_save_atomic(&st)) {
-                    snprintf(st.status_msg, sizeof(st.status_msg),
-                             "Saved %zu bytes atomically.", st.size);
                 } else {
-                    snprintf(st.status_msg, sizeof(st.status_msg),
-                             "Save failed: %s", strerror(errno));
+                    if (!st.filename) {
+                        char save_path[256];
+                        if (!term_prompt(&st, "Save as: ", save_path, sizeof(save_path))) {
+                            snprintf(st.status_msg, sizeof(st.status_msg), "Save cancelled.");
+                            break;
+                        }
+                        st.filename = strdup(save_path);
+                        if (!st.filename) {
+                            snprintf(st.status_msg, sizeof(st.status_msg), "Out of memory.");
+                            break;
+                        }
+                    }
+
+                    if (buf_save_atomic(&st)) {
+                        snprintf(st.status_msg, sizeof(st.status_msg),
+                                 "Saved %zu bytes atomically.", st.size);
+                    } else {
+                        snprintf(st.status_msg, sizeof(st.status_msg),
+                                 "Save failed: %s", strerror(errno));
+                    }
                 }
                 break;
 
