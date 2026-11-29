@@ -32,3 +32,21 @@ make check
 
 # Install to /usr/local/bin
 sudo make install
+```
+
+### Usage
+```bash
+hexed [OPTIONS] <file> [+OFFSET]
+```
+
+### Examples
+```bash
+# Open a binary at byte offset 0
+hexed firmware.bin
+
+# Jump straight to the MBR boot signature at 0x1FE
+hexed boot.bin +0x1FE
+
+# Open a system binary in read-only mode
+hexed -r /bin/ls
+```
