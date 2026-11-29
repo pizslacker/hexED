@@ -1,0 +1,75 @@
+.TH HEXED 1 "November 2026" "hexed 0.5.0" "User Commands"
+.SH NAME
+hexed \- zero-dependency terminal hex and binary editor
+.SH SYNOPSIS
+.B hexed
+[\fB\-r\fR]
+[\fB\-v\fR]
+[\fB\-h\fR]
+.I file
+[\fB+\fIOFFSET\fR]
+.SH DESCRIPTION
+.B hexed
+is a lightweight, zero-dependency terminal hexadecimal and binary editor written in C99.
+It provides a dual-pane hex/ASCII viewport, SGR mouse navigation, nibble-level overwrite and insert editing, undo/redo history, atomic file saving, and a live data inspector with automatic header detection for ELF binaries, 512-byte MBR boot sectors, and Amiga ProTracker (.mod) files.
+.SH OPTIONS
+.TP
+.B \-r
+Open
+.I file
+in read-only mode, preventing accidental modifications or writes.
+.TP
+.B \-v, \-\-version
+Print version information and exit.
+.TP
+.B \-h, \-\-help
+Display brief usage summary and exit.
+.TP
+.BI + OFFSET
+Jump immediately to
+.I OFFSET
+on startup. Accepts decimal values (e.g., \fB+510\fR) or hexadecimal values prefixed with \fB0x\fR (e.g., \fB+0x1FE\fR).
+.SH KEYBINDINGS
+.TP
+.B Arrow Keys / Left Click
+Move the cursor across bytes and nibbles, or click directly in the hex or ASCII columns to focus and position the cursor.
+.TP
+.B Home / End
+Jump to the start or end of the current row.
+.TP
+.B Page Up / Page Down
+Scroll up or down by one screen page.
+.TP
+.B Tab
+Switch active input focus between the hexadecimal grid and the ASCII gutter.
+.TP
+.B Insert
+Toggle between Overwrite (\fBOVR\fR) and Insert (\fBINS\fR) editing modes.
+.TP
+.B Delete
+Delete the byte under the cursor (when in Insert mode).
+.TP
+.B Ctrl+E
+Toggle the live data inspector between Little-Endian (\fBLE\fR) and Big-Endian (\fBBE\fR) decoding.
+.TP
+.B Ctrl+G
+Prompt for a target byte offset in hexadecimal (\fB0x...\fR) or decimal and jump to it.
+.TP
+.B /
+Search forward with wrap-around for an ASCII string (e.g., \fBELF\fR) or a hexadecimal byte sequence prefixed with \fBhex:\fR (e.g., \fBhex:55 aa\fR).
+.TP
+.B n
+Repeat the last search when focused in the hex grid.
+.TP
+.B Ctrl+Z / Ctrl+R
+Undo or redo byte modifications.
+.TP
+.B Ctrl+S
+Atomically save changes to disk using a temporary file, \fBfsync\fR(2), and \fBrename\fR(2).
+.TP
+.B Ctrl+Q
+Exit \fBhexed\fR. If unsaved modifications exist, press \fBCtrl+Q\fR a second time to confirm quitting without saving.
+.SH AUTHOR
+Written by Kim (pizslacker).
+.SH LICENSE
+GPLv3: GNU General Public License version 3.

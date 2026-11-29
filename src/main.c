@@ -67,7 +67,9 @@ int main(int argc, char **argv) {
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("hexed %s\n", HEXED_VERSION);
+            printf("hexed %s\n"
+                "Written by k!M (pizslacker)\n",
+                HEXED_VERSION);
             return 0;
         }
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
