@@ -2,14 +2,16 @@ CC      ?= cc
 CFLAGS  ?= -std=c99 -Wall -Wextra -pedantic -D_POSIX_C_SOURCE=200809L
 LDFLAGS ?=
 
-TARGET  := hexed
-SRCS    := src/main.c src/terminal.c src/buffer.c src/inspector.c src/search.c src/render.c
-OBJS    := $(SRCS:.c=.o)
+TARGET      := hexed
+TEST_TARGET := test_hexed
+SRCS        := src/main.c src/terminal.c src/buffer.c src/inspector.c src/search.c src/render.c
+OBJS        := $(SRCS:.c=.o)
+CORE_OBJS   := src/buffer.o src/inspector.o src/search.o
 
 PREFIX  ?= /usr/local
 BINDIR  := $(PREFIX)/bin
 
-.PHONY: all debug release sanitize clean install uninstall
+.PHONY: all debug release sanitize check clean install uninstall
 
 all: release
 
@@ -22,10 +24,16 @@ release: $(TARGET)
 
 sanitize: CFLAGS += -O1 -g3 -fsanitize=address,undefined -fno-omit-frame-pointer
 sanitize: LDFLAGS += -fsanitize=address,undefined
-sanitize: $(TARGET)
+sanitize: $(TARGET) $(TEST_TARGET)
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS) $(LDFLAGS)
+
+$(TEST_TARGET): tests/test_hexed.c $(CORE_OBJS) src/hexed.h
+	$(CC) $(CFLAGS) -o $@ tests/test_hexed.c $(CORE_OBJS) $(LDFLAGS) -lm
+
+check: $(TEST_TARGET)
+	./$(TEST_TARGET)
 
 src/%.o: src/%.c src/hexed.h
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -38,4 +46,4 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(TARGET)
 
 clean:
-	rm -f $(TARGET) $(OBJS)
+	rm -f $(TARGET) $(TEST_TARGET) $(OBJS)
