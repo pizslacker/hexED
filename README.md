@@ -17,6 +17,7 @@ A fast, zero-dependency terminal hex editor written in strict C99 (`-Wall -Wextr
 - **Crash-Safe Atomic Saves:** Writes to a temporary file (`mkstemp`), flushes with `fsync`, preserves file permissions, and atomically replaces the target via `rename`.
 - **Search & Navigation:** Wrap-around ASCII or `hex:` byte-pattern search, direct hex/decimal offset jumping (`Ctrl+G` or## Building
 
+### Building
 ```bash
 # Release build (-O2 -s)
 make
