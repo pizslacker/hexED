@@ -2,8 +2,33 @@
 
 ![hexed](images/hexed.png)
 
-## A Zero-Dependency Terminal Hex Editor
+A fast, zero-dependency terminal hex editor written in strict C99 (`-Wall -Wextra -pedantic`). Built for inspecting and patching raw binary files, boot sectors, ELF executables, and tracker modules directly in the terminal.
 
-- **The Core**: Dual-pane view (offset, hex bytes, ASCII dump), live editing with overwrite/insert modes, byte-pattern search, and a live data-inspector footer showing the byte under the cursor decoded as `uint8/16/32/64`, little/big endian, float, and binary bits.
+## Features
 
-- **The Twist**: Add a mini-disassembler pane (even a lightweight custom x86_64 or AArch64 instruction decoder table) or a file-header parser that automatically highlights ELF headers, MBR boot sectors (`0x55AA`), or `.mod/.xm` tracker headers in color.
+- **Zero External Dependencies:** Pure C99 and POSIX `termios`—no `ncurses` or external libraries required.
+- **Flicker-Free Rendering:** Alternate screen buffer with single-write heap-buffered frame output and dynamic column scaling (`16` or `8` bytes per row).
+- **Live Data Inspector:** Real-time decoding at the cursor offset for `u8`/`i8`, `u16`/`i16`, `u32`/`i32`, `u64`/`i64`, `f32`, and raw binary bits with instant Little-Endian / Big-Endian toggling (`Ctrl+E`).
+- **Magic-Byte Structure Highlighting:** Automatically detects and colorizes:
+  - **ELF Headers** (`\x7fELF` magic, 32/64-bit class, endianness, `e_type`, `e_machine`, `e_entry`)
+  - **MBR / x86 Boot Sectors** (446-byte bootstrap code, 4 partition table entries, `0x55AA` boot signature)
+  - **Amiga ProTracker Modules** (`M.K.`, `4CHN`, `8CHN` signatures and song title header)
+- **Overwrite & Insert Modes:** Nibble-level hex editing and direct ASCII gutter editing with full undo/redo history (`Ctrl+Z` / `Ctrl+R`).
+- **Crash-Safe Atomic Saves:** Writes to a temporary file (`mkstemp`), flushes with `fsync`, preserves file permissions, and atomically replaces the target via `rename`.
+- **Search & Navigation:** Wrap-around ASCII or `hex:` byte-pattern search, direct hex/decimal offset jumping (`Ctrl+G` or## Building
+
+```bash
+# Release build (-O2 -s)
+make
+
+# Debug build (-O0 -g3)
+make debug
+
+# AddressSanitizer + UndefinedBehaviorSanitizer build
+make sanitize
+
+# Run unit test suite
+make check
+
+# Install to /usr/local/bin
+sudo make install
