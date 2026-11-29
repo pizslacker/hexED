@@ -33,19 +33,19 @@ jobs:
           ./test_hexed
 
   lint-and-deb:
-  name: Manpage Lint
-  runs-on: ubuntu-latest
-
-  steps:
-    - name: Checkout repository
-      uses: actions/checkout@v6
-
-    - name: Install Debian packaging and lint tools
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends \
-          lintian man-db groff-base
-
-    - name: Lint ted.1 manpage
-      run: |
-        man --warnings -E UTF-8 -l hexed.1 > /dev/null
+    name: Manpage Lint
+    runs-on: ubuntu-latest
+  
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+  
+      - name: Install Debian packaging and lint tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            lintian man-db groff-base
+  
+      - name: Lint ted.1 manpage
+        run: |
+          man --warnings -E UTF-8 -l hexed.1 > /dev/null
