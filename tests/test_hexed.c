@@ -221,6 +221,67 @@ static void test_signature_tagging(void) {
     buf_free(&st);
 }
 
+static void test_gpt_signature_tagging(void) {
+    hexed_state_t st;
+    ASSERT_TRUE(buf_init(&st));
+
+    /* Allocate 0x480 (1152) bytes: LBA 0 (PMBR) + LBA 1 (GPT Header) + LBA 2 (Entry #1) */
+    for (size_t i = 0; i < 0x480; i++) {
+        ASSERT_TRUE(buf_insert_byte(&st, i, 0x00));
+    }
+
+    /* Protective MBR boot signature (0x55AA at 0x1FE) + 0xEE GPT guard partition type */
+    ASSERT_TRUE(buf_write_byte(&st, 0x1BE + 4, 0xEE));
+    ASSERT_TRUE(buf_write_byte(&st, 0x1FE, 0x55));
+    ASSERT_TRUE(buf_write_byte(&st, 0x1FF, 0xAA));
+
+    /* GPT Header signature "EFI PART" at LBA 1 (0x200) */
+    const char *efi_sig = "EFI PART";
+    for (size_t i = 0; i < 8; i++) {
+        ASSERT_TRUE(buf_write_byte(&st, 0x200 + i, (uint8_t)efi_sig[i]));
+    }
+
+    const char *desc = NULL;
+
+    /* 1. Verify Protective MBR labels distinguish GPT guard entry from plain MBR */
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x000, &desc), TAG_MBR_CODE);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "Protective MBR") != NULL);
+
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x1BE, &desc), TAG_MBR_PARTITION);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "GPT Guard Entry") != NULL);
+
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x1FE, &desc), TAG_MBR_SIG);
+
+    /* 2. Verify GPT Header fields at 0x200..0x25B */
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x200, &desc), TAG_GPT_HEADER);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "EFI PART") != NULL);
+
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x220, &desc), TAG_GPT_HEADER);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "Backup LBA") != NULL);
+
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x238, &desc), TAG_GPT_HEADER);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "Disk GUID") != NULL);
+
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x258, &desc), TAG_GPT_HEADER);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "Partition Array CRC32") != NULL);
+
+    /* Gap between GPT header end (0x25C) and LBA 2 (0x400) should be untagged */
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x300, &desc), TAG_NONE);
+    ASSERT_TRUE(desc == NULL);
+
+    /* 3. Verify GPT Partition Entry #1 fields at LBA 2 (0x400..0x47F) */
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x400, &desc), TAG_GPT_ENTRY);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "Partition Type GUID") != NULL);
+
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x420, &desc), TAG_GPT_ENTRY);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "Starting LBA") != NULL);
+
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0x440, &desc), TAG_GPT_ENTRY);
+    ASSERT_TRUE(desc != NULL && strstr(desc, "UTF-16LE") != NULL);
+
+    buf_free(&st);
+}
+
 static void test_search_patterns(void) {
     hexed_state_t st;
     ASSERT_TRUE(buf_init(&st));
@@ -363,6 +424,7 @@ int main(void) {
     test_atomic_save_and_load();
     test_endian_inspector();
     test_signature_tagging();
+    test_gpt_signature_tagging();
     test_search_patterns();
     test_mmap_sparse_patching();
     test_render_addr_digits();
