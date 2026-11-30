@@ -67,13 +67,23 @@ bool search_find_next(const hexed_state_t *st, const char *query, size_t start_o
 
     if (needle_len > st->size) return false;
 
+    uint8_t win[256];
+
     /* Search from start_offset to EOF, then wrap around from 0 */
     for (size_t step = 0; step < st->size; step++) {
         size_t pos = (start_offset + step) % st->size;
         if (pos + needle_len <= st->size) {
-            if (memcmp(st->data + pos, needle, needle_len) == 0) {
-                *match_out = pos;
-                return true;
+            if (!st->is_mmap || st->patch_count == 0) {
+                if (memcmp(st->data + pos, needle, needle_len) == 0) {
+                    *match_out = pos;
+                    return true;
+                }
+            } else {
+                buf_read_slice(st, pos, win, needle_len);
+                if (memcmp(win, needle, needle_len) == 0) {
+                    *match_out = pos;
+                    return true;
+                }
             }
         }
     }

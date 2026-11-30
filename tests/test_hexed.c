@@ -257,12 +257,95 @@ static void test_search_patterns(void) {
     buf_free(&st);
 }
 
+static void test_mmap_sparse_patching(void) {
+    char tmp_path[] = "/tmp/hexed_mmap_XXXXXX";
+    int fd = mkstemp(tmp_path);
+    ASSERT_TRUE(fd >= 0);
+
+    /* Create a sparse 64 MB file to trigger MMAP_THRESHOLD without heavy disk I/O */
+    off_t target_size = (off_t)MMAP_THRESHOLD;
+    ASSERT_EQ_INT(ftruncate(fd, target_size), 0);
+
+    /* Write recognizable sentinel bytes at the start and near the end */
+    const uint8_t head_sig[4] = { 0x7F, 'E', 'L', 'F' };
+    ASSERT_EQ_INT(pwrite(fd, head_sig, 4, 0), 4);
+    const uint8_t tail_sig[2] = { 0x55, 0xAA };
+    ASSERT_EQ_INT(pwrite(fd, tail_sig, 2, target_size - 2), 2);
+    close(fd);
+    chmod(tmp_path, 0640);
+
+    hexed_state_t st;
+    ASSERT_TRUE(buf_init(&st));
+    ASSERT_TRUE(buf_load_file(&st, tmp_path));
+    ASSERT_TRUE(st.is_mmap);
+    ASSERT_EQ_UINT(st.size, (size_t)target_size);
+    ASSERT_EQ_UINT(st.patch_count, 0);
+    ASSERT_TRUE(!st.modified);
+
+    /* Verify reads from mmap base */
+    ASSERT_EQ_UINT(buf_read_byte(&st, 0), 0x7F);
+    ASSERT_EQ_UINT(buf_read_byte(&st, (size_t)target_size - 1), 0xAA);
+
+    /* Insert/delete must be rejected in mmap mode */
+    ASSERT_TRUE(!buf_insert_byte(&st, 0, 0xFF));
+    ASSERT_TRUE(!buf_delete_byte(&st, 0));
+
+    /* Apply sparse byte patches across distant offsets */
+    size_t mid_off = (size_t)target_size / 2;
+    ASSERT_TRUE(buf_write_byte(&st, 1, 'X'));
+    ASSERT_TRUE(buf_write_byte(&st, mid_off, 0xDE));
+    ASSERT_TRUE(buf_write_byte(&st, (size_t)target_size - 2, 0x99));
+    ASSERT_EQ_UINT(st.patch_count, 3);
+    ASSERT_TRUE(st.modified);
+    ASSERT_TRUE(buf_is_dirty(&st, mid_off));
+    ASSERT_TRUE(!buf_is_dirty(&st, mid_off + 1));
+
+    /* Verify slice read merges mmap base and sparse patches */
+    uint8_t slice[4] = {0};
+    buf_read_slice(&st, 0, slice, 4);
+    ASSERT_EQ_UINT(slice[0], 0x7F);
+    ASSERT_EQ_UINT(slice[1], 'X');
+    ASSERT_EQ_UINT(slice[2], 'L');
+    ASSERT_EQ_UINT(slice[3], 'F');
+
+    /* Verify search finds patched bytes inside mmap file ({ 0x7F, 'X', 'L', 'F' }) */
+    size_t found = 0;
+    ASSERT_TRUE(search_find_next(&st, "hex:7f 58 4c 46", 0, &found));
+    ASSERT_EQ_UINT(found, 0);
+
+    /* Undo/redo in mmap mode */
+    ASSERT_TRUE(buf_undo(&st)); /* Reverts offset target_size - 2 back to 0x55 */
+    ASSERT_EQ_UINT(buf_read_byte(&st, (size_t)target_size - 2), 0x55);
+    ASSERT_EQ_UINT(st.patch_count, 2);
+
+    ASSERT_TRUE(buf_redo(&st)); /* Re-applies 0x99 */
+    ASSERT_EQ_UINT(buf_read_byte(&st, (size_t)target_size - 2), 0x99);
+    ASSERT_EQ_UINT(st.patch_count, 3);
+
+    /* Atomic save streams mmap base + sparse patches and remaps cleanly */
+    ASSERT_TRUE(buf_save_atomic(&st));
+    ASSERT_TRUE(!st.modified);
+    ASSERT_EQ_UINT(st.patch_count, 0);
+    ASSERT_EQ_UINT(buf_read_byte(&st, 1), 'X');
+    ASSERT_EQ_UINT(buf_read_byte(&st, mid_off), 0xDE);
+    ASSERT_EQ_UINT(buf_read_byte(&st, (size_t)target_size - 2), 0x99);
+
+    struct stat sb;
+    ASSERT_EQ_INT(stat(tmp_path, &sb), 0);
+    ASSERT_EQ_UINT(sb.st_mode & 0777, 0640);
+    ASSERT_EQ_UINT(sb.st_size, target_size);
+
+    buf_free(&st);
+    unlink(tmp_path);
+}
+
 int main(void) {
     test_buffer_edits_and_undo_redo();
     test_atomic_save_and_load();
     test_endian_inspector();
     test_signature_tagging();
     test_search_patterns();
+    test_mmap_sparse_patching();
 
     if (tests_failed == 0) {
         printf("PASS: %d/%d assertions passed.\n", tests_run, tests_run);
