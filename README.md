@@ -8,7 +8,7 @@ _                 ______ _____
 | | | |  __/>  <  | |____| |__| |
 |_| |_|\___/_/\_\ |______|_____/ 
 
-hexED v0.8.0 -- zero-dependency C99 hex editor
+hexED v0.9.0 -- zero-dependency C99 hex editor
 ```
 
 ![hexed](images/hexed.png)
