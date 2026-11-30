@@ -34,7 +34,7 @@ A fast, zero-dependency terminal hex editor written in strict C99 (`-Wall -Wextr
 - **Search & Navigation:** Wrap-around ASCII or `hex:` byte-pattern search (`/` and `n`), direct hex/decimal offset jumping (`Ctrl+G` or `+OFFSET` CLI flag), and SGR mouse click support.
 
 ![hexed-EFI-GPT-disk](images/hexed-EFI-GPT-disk.png)
-*Figure 1: hexED reading a GPT/EFI block device.*
+*Figure 2: hexED reading a GPT/EFI block device.*
 
 ### Building
 ```bash
