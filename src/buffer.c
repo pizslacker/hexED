@@ -23,9 +23,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#ifdef __linux__
+#include <linux/fs.h>
+#endif
 
 #define INITIAL_CAP  4096
 #define INITIAL_UNDO 256
@@ -67,16 +72,16 @@ void buf_free(hexed_state_t *st) {
     free(st->filename);
     free(st->undo_stack);
 
-    st->filename   = NULL;
-    st->data       = NULL;
-    st->dirty_map  = NULL;
-    st->patches    = NULL;
-    st->undo_stack = NULL;
-    st->is_mmap    = false;
-    st->mmap_fd    = -1;
+    st->filename     = NULL;
+    st->data         = NULL;
+    st->dirty_map    = NULL;
+    st->patches      = NULL;
+    st->undo_stack   = NULL;
+    st->is_mmap      = false;
+    st->is_block_dev = false;
+    st->mmap_fd      = -1;
 }
 
-/* Binary search in sorted sparse patch array. Returns true if found, sets *idx to index or insertion point. */
 static bool patch_find(const hexed_state_t *st, size_t offset, size_t *idx_out) {
     size_t lo = 0;
     size_t hi = st->patch_count;
@@ -96,7 +101,6 @@ static bool patch_set(hexed_state_t *st, size_t offset, uint8_t val) {
     size_t idx = 0;
     bool exists = patch_find(st, offset, &idx);
 
-    /* If value matches original mmap byte, remove redundant patch */
     if (val == st->data[offset]) {
         if (exists) {
             memmove(&st->patches[idx], &st->patches[idx + 1],
@@ -199,6 +203,23 @@ static void push_undo(hexed_state_t *st, undo_entry_t entry) {
     st->undo_pos = st->undo_count;
 }
 
+static bool query_block_device_size(int fd, size_t *size_out) {
+#if defined(__linux__) && defined(BLKGETSIZE64)
+    uint64_t blk_bytes = 0;
+    if (ioctl(fd, BLKGETSIZE64, &blk_bytes) == 0) {
+        *size_out = (size_t)blk_bytes;
+        return true;
+    }
+#endif
+    off_t end = lseek(fd, 0, SEEK_END);
+    if (end >= 0) {
+        lseek(fd, 0, SEEK_SET);
+        *size_out = (size_t)end;
+        return true;
+    }
+    return false;
+}
+
 bool buf_load_file(hexed_state_t *st, const char *path) {
     struct stat sb;
     if (stat(path, &sb) < 0) return false;
@@ -207,11 +228,25 @@ bool buf_load_file(hexed_state_t *st, const char *path) {
         return false;
     }
 
-    size_t fsize = (size_t)sb.st_size;
+    bool is_blk = S_ISBLK(sb.st_mode);
+    size_t fsize = 0;
+    int blk_fd = -1;
 
-    /* Large file path (>= 64 MB): zero-copy mmap + sparse patch overlay */
-    if (fsize >= MMAP_THRESHOLD) {
-        int fd = open(path, O_RDONLY);
+    if (is_blk) {
+        blk_fd = open(path, O_RDONLY);
+        if (blk_fd < 0) return false;
+        if (!query_block_device_size(blk_fd, &fsize) || fsize == 0) {
+            close(blk_fd);
+            errno = ENODEV;
+            return false;
+        }
+    } else {
+        fsize = (size_t)sb.st_size;
+    }
+
+    /* Use zero-copy mmap + sparse overlay for block devices or files >= 64 MB */
+    if (is_blk || fsize >= MMAP_THRESHOLD) {
+        int fd = is_blk ? blk_fd : open(path, O_RDONLY);
         if (fd < 0) return false;
 
         void *mapped = mmap(NULL, fsize, PROT_READ, MAP_PRIVATE, fd, 0);
@@ -220,7 +255,6 @@ bool buf_load_file(hexed_state_t *st, const char *path) {
             return false;
         }
 
-        /* Release initial heap buffers */
         free(st->data);
         free(st->dirty_map);
         st->dirty_map = NULL;
@@ -229,11 +263,11 @@ bool buf_load_file(hexed_state_t *st, const char *path) {
         st->data = (uint8_t *)mapped;
         st->size = fsize;
         st->is_mmap = true;
+        st->is_block_dev = is_blk;
         st->mmap_fd = fd;
         st->patch_count = 0;
         st->mode = EDIT_MODE_OVERWRITE;
     } else {
-        /* Standard heap-backed path for files < 64 MB */
         FILE *fp = fopen(path, "rb");
         if (!fp) return false;
 
@@ -253,6 +287,7 @@ bool buf_load_file(hexed_state_t *st, const char *path) {
             st->size = 0;
         }
         fclose(fp);
+        st->is_block_dev = false;
         memset(st->dirty_map, 0, st->capacity * sizeof(bool));
     }
 
@@ -428,6 +463,28 @@ static bool write_all(int fd, const uint8_t *buf, size_t len) {
 bool buf_save_atomic(hexed_state_t *st) {
     if (!st->filename || st->read_only) return false;
 
+    /* Block devices cannot be replaced via rename(); write patched bytes in-place */
+    if (st->is_block_dev) {
+        int fd = open(st->filename, O_WRONLY);
+        if (fd < 0) return false;
+
+        for (size_t i = 0; i < st->patch_count; i++) {
+            ssize_t n = pwrite(fd, &st->patches[i].val, 1, (off_t)st->patches[i].offset);
+            if (n != 1) {
+                close(fd);
+                return false;
+            }
+        }
+        if (fsync(fd) < 0) {
+            close(fd);
+            return false;
+        }
+        close(fd);
+        st->patch_count = 0;
+        st->modified = false;
+        return true;
+    }
+
     struct stat orig_stat;
     bool has_orig = (stat(st->filename, &orig_stat) == 0);
 
@@ -444,7 +501,6 @@ bool buf_save_atomic(hexed_state_t *st) {
 
     bool ok = true;
     if (st->is_mmap) {
-        /* Stream mmap base segments interleaved with sparse patches */
         size_t pos = 0;
         for (size_t i = 0; i < st->patch_count && ok; i++) {
             size_t poff = st->patches[i].offset;
@@ -483,7 +539,6 @@ bool buf_save_atomic(hexed_state_t *st) {
     free(tmp_path);
 
     if (st->is_mmap) {
-        /* Remap updated file so base reflects saved patches */
         int new_fd = open(st->filename, O_RDONLY);
         if (new_fd >= 0) {
             void *new_map = mmap(NULL, st->size, PROT_READ, MAP_PRIVATE, new_fd, 0);

@@ -49,7 +49,8 @@ static void handle_mouse_click(hexed_state_t *st, int mx, int my) {
     if (row_base >= st->size) return;
 
     /* Address prefix is "00000000: " -> 10 chars (1-based col 11 is byte 0) */
-    int hex_start = 11;
+    int addr_digits = render_addr_digits(st->size);
+    int hex_start = addr_digits + 3;
     int half = (int)(st->bytes_per_row / 2);
     int hex_width = (int)st->bytes_per_row * 3 + 1; /* +1 for center gap */
     int ascii_start = hex_start + hex_width + 1;    /* +1 for '|' separator */

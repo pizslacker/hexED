@@ -30,6 +30,13 @@ typedef struct {
     size_t cap;
 } abuf_t;
 
+int render_addr_digits(size_t file_size) {
+    uint64_t sz = (uint64_t)file_size;
+    if (sz > 0xFFFFFFFFFFFFULL) return 16; /* > 256 TB */
+    if (sz > 0xFFFFFFFFULL)     return 12; /* > 4 GB   */
+    return 8;
+}
+
 static void ab_append(abuf_t *ab, const char *s, size_t len) {
     if (ab->len + len > ab->cap) {
         size_t new_cap = ab->cap ? ab->cap * 2 : 8192;
@@ -49,12 +56,14 @@ static void ab_str(abuf_t *ab, const char *s) {
 
 static const char *tag_ansi_color(byte_tag_t tag) {
     switch (tag) {
-        case TAG_ELF_HEADER:    return "\033[36m"; /* Cyan */
-        case TAG_MBR_CODE:      return "\033[34m"; /* Blue */
-        case TAG_MBR_PARTITION: return "\033[35m"; /* Magenta */
-        case TAG_MBR_SIG:       return "\033[32m"; /* Green */
-        case TAG_MOD_TITLE:     return "\033[33m"; /* Yellow */
-        case TAG_MOD_MAGIC:     return "\033[32m"; /* Green */
+        case TAG_ELF_HEADER:    return "\033[36m";   /* Cyan */
+        case TAG_MBR_CODE:      return "\033[34m";   /* Blue */
+        case TAG_MBR_PARTITION: return "\033[35m";   /* Magenta */
+        case TAG_MBR_SIG:       return "\033[32m";   /* Green */
+        case TAG_GPT_HEADER:    return "\033[1;36m"; /* Bright Cyan */
+        case TAG_GPT_ENTRY:     return "\033[1;35m"; /* Bright Magenta */
+        case TAG_MOD_TITLE:     return "\033[33m";   /* Yellow */
+        case TAG_MOD_MAGIC:     return "\033[32m";   /* Green */
         default:                return "";
     }
 }
@@ -115,7 +124,9 @@ static void render_splash_screen(abuf_t *ab, int grid_rows, int screen_cols) {
 }
 
 void render_refresh_screen(hexed_state_t *st) {
-    st->bytes_per_row = (st->screen_cols < 78) ? 8 : 16;
+    int addr_digits = render_addr_digits(st->size);
+    int min_cols_16 = 78 + (addr_digits - 8);
+    st->bytes_per_row = (st->screen_cols < min_cols_16) ? 8 : 16;
 
     /* Reserve 1 row top header + 4 rows bottom inspector/status */
     int grid_rows = st->screen_rows - 5;
@@ -144,15 +155,15 @@ void render_refresh_screen(hexed_state_t *st) {
     char header[256];
     const char *fname = st->filename ? st->filename : "[No Name]";
     snprintf(header, sizeof(header),
-         " hexED v%s | %s%s%s%s | %zu bytes (0x%zX) | %s | %s ",
-         HEXED_VERSION,
-         fname,
-         st->modified ? " [+]" : "",
-         st->read_only ? " [RO]" : "",
-         st->is_mmap ? " [MMAP]" : "",
-         st->size, st->size,
-         st->mode == EDIT_MODE_OVERWRITE ? "OVR" : "INS",
-         st->focus == EDIT_FOCUS_HEX ? "HEX" : "ASCII");
+             " hexED v%s | %s%s%s%s | %zu bytes (0x%zX) | %s | %s ",
+             HEXED_VERSION,
+             fname,
+             st->modified ? " [+]" : "",
+             st->read_only ? " [RO]" : "",
+             st->is_block_dev ? " [BLK]" : (st->is_mmap ? " [MMAP]" : ""),
+             st->size, st->size,
+             st->mode == EDIT_MODE_OVERWRITE ? "OVR" : "INS",
+             st->focus == EDIT_FOCUS_HEX ? "HEX" : "ASCII");
 
     ab_str(&ab, "\033[7m");
     int hlen = (int)strlen(header);
@@ -172,8 +183,8 @@ void render_refresh_screen(hexed_state_t *st) {
                 continue;
             }
 
-            char addr_buf[32];
-            snprintf(addr_buf, sizeof(addr_buf), "\033[90m%08zX:\033[0m ", row_addr);
+            char addr_buf[40];
+            snprintf(addr_buf, sizeof(addr_buf), "\033[90m%0*zX:\033[0m ", addr_digits, row_addr);
             ab_str(&ab, addr_buf);
 
             /* Hex Columns */
@@ -181,7 +192,7 @@ void render_refresh_screen(hexed_state_t *st) {
                 if (c == st->bytes_per_row / 2) ab_str(&ab, " ");
                 size_t idx = row_addr + c;
                 if (idx < st->size) {
-                   uint8_t b = buf_read_byte(st, idx);
+                    uint8_t b = buf_read_byte(st, idx);
                     bool is_cur = (idx == st->cursor);
                     bool is_dirty = buf_is_dirty(st, idx);
                     byte_tag_t tag = inspect_tag_byte(st, idx, NULL);
@@ -231,10 +242,10 @@ void render_refresh_screen(hexed_state_t *st) {
             for (size_t c = 0; c < st->bytes_per_row; c++) {
                 size_t idx = row_addr + c;
                 if (idx < st->size) {
-                    uint8_t b = st->data[idx];
+                    uint8_t b = buf_read_byte(st, idx);
                     char ch = isprint(b) ? (char)b : '.';
                     bool is_cur = (idx == st->cursor);
-                    bool is_dirty = st->dirty_map[idx];
+                    bool is_dirty = buf_is_dirty(st, idx);
 
                     if (is_cur && st->focus == EDIT_FOCUS_ASCII) {
                         ab_str(&ab, "\033[1;7m");
@@ -269,8 +280,8 @@ void render_refresh_screen(hexed_state_t *st) {
 
     char line1[256];
     snprintf(line1, sizeof(line1),
-             "\033[7m Offset: 0x%08zX (%zu) | Endian: %s (Ctrl+E) | %s \033[0m\033[K\r\n",
-             st->cursor, st->cursor,
+             "\033[7m Offset: 0x%0*zX (%zu) | Endian: %s (Ctrl+E) | %s \033[0m\033[K\r\n",
+             addr_digits, st->cursor, st->cursor,
              st->endian == ENDIAN_LITTLE ? "LE" : "BE",
              tag_desc ? tag_desc : "Raw Data");
     ab_str(&ab, line1);

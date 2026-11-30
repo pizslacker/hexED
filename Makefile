@@ -6,7 +6,7 @@ TARGET      := hexed
 TEST_TARGET := test_hexed
 SRCS        := src/main.c src/terminal.c src/buffer.c src/inspector.c src/search.c src/render.c
 OBJS        := $(SRCS:.c=.o)
-CORE_OBJS   := src/buffer.o src/inspector.o src/search.o
+CORE_OBJS   := src/buffer.o src/inspector.o src/search.o src/render.o
 
 PREFIX  ?= /usr/local
 BINDIR  := $(PREFIX)/bin
