@@ -339,6 +339,25 @@ static void test_mmap_sparse_patching(void) {
     unlink(tmp_path);
 }
 
+
+static void test_render_addr_digits(void) {
+    /* 32-bit range (<= 4 GB -> 8 hex digits) */
+    ASSERT_EQ_INT(render_addr_digits(0), 8);
+    ASSERT_EQ_INT(render_addr_digits(512), 8);
+    ASSERT_EQ_INT(render_addr_digits((size_t)0xFFFFFFFFUL), 8);
+
+#if SIZE_MAX > 0xFFFFFFFFUL
+    /* 48-bit range (> 4 GB up to 256 TB -> 12 hex digits) */
+    ASSERT_EQ_INT(render_addr_digits((size_t)0x100000000ULL), 12);
+    ASSERT_EQ_INT(render_addr_digits((size_t)(500ULL * 1024ULL * 1024ULL * 1024ULL)), 12); /* 500 GB NVMe */
+    ASSERT_EQ_INT(render_addr_digits((size_t)0xFFFFFFFFFFFFULL), 12);
+
+    /* 64-bit range (> 256 TB -> 16 hex digits) */
+    ASSERT_EQ_INT(render_addr_digits((size_t)0x1000000000000ULL), 16);
+    ASSERT_EQ_INT(render_addr_digits(SIZE_MAX), 16);
+#endif
+}
+
 int main(void) {
     test_buffer_edits_and_undo_redo();
     test_atomic_save_and_load();
@@ -346,6 +365,7 @@ int main(void) {
     test_signature_tagging();
     test_search_patterns();
     test_mmap_sparse_patching();
+    test_render_addr_digits();
 
     if (tests_failed == 0) {
         printf("PASS: %d/%d assertions passed.\n", tests_run, tests_run);

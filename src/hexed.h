@@ -23,7 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define HEXED_VERSION  "0.9.0"
+#define HEXED_VERSION  "1.0.0"
 #define MMAP_THRESHOLD (64ULL * 1024ULL * 1024ULL) /* 64 MB */
 
 typedef enum {
@@ -47,6 +47,8 @@ typedef enum {
     TAG_MBR_CODE,
     TAG_MBR_PARTITION,
     TAG_MBR_SIG,
+    TAG_GPT_HEADER,
+    TAG_GPT_ENTRY,
     TAG_MOD_TITLE,
     TAG_MOD_MAGIC
 } byte_tag_t;
@@ -73,6 +75,7 @@ typedef struct {
 
     /* mmap sparse overlay for large files (>= 64 MB) */
     bool           is_mmap;
+    bool           is_block_dev;
     int            mmap_fd;
     patch_entry_t *patches;
     size_t         patch_count;
@@ -181,6 +184,7 @@ bool          term_prompt(hexed_state_t *st, const char *prompt, char *out_buf, 
 bool search_find_next(const hexed_state_t *st, const char *query, size_t start_offset, size_t *match_out);
 
 /* render.c */
+int  render_addr_digits(size_t file_size);
 void render_refresh_screen(hexed_state_t *st);
 
 #endif /* HEXED_H */
