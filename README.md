@@ -73,3 +73,32 @@ hexed -r /bin/ls
 # Inspect a GPT partition table on a raw block device in read-only mode
 sudo hexed -r /dev/nvme0n1 +0x200
 ```
+
+### Project structure
+```text
+hexed/
+├── .github/
+│   └── workflows/
+│       └── ci.yml           # GCC/Clang matrix builds, unit tests & ASan/UBSan checks
+├── src/
+│   ├── hexed.h              # Core state struct, enums, keycodes & module declarations
+│   ├── main.c               # CLI parsing, event loop, SGR mouse & keyboard input
+│   ├── buffer.c             # Hybrid heap/mmap engine, sparse patch overlay & atomic I/O
+│   ├── render.c             # ANSI escape framebuffer, auto-scaling offsets & hexED splash
+│   ├── inspector.c          # Live LE/BE data decoder & GPT/MBR/ELF/MOD tagger
+│   ├── search.c             # Wrap-around ASCII & hex byte-pattern scanner
+│   └── terminal.c           # Raw POSIX termios setup, SIGWINCH & interactive prompts
+├── tests/
+│   └── test_hexed.c         # Headless unit test suite (edits, mmap, GPT, search, scaling)
+├── Makefile                 # Builds release, debug, check (tests), sanitize & install targets
+├── hexed.1                  # Groff manpage documentation
+├── README.md                # Project overview, features, usage examples & keybindings
+├── CONTRIBUTING.md          # C99 coding standards, sanitizer rules & PR checklist
+└── LICENSE                  # GNU General Public License v3.0 (GPLv3)
+```
+
+### License
+
+This project is open-source software licensed under the GNU General Public License v3.0 (GPLv3). See the [LICENSE](LICENSE) file for terms and conditions.
+
+Copyright (C) k!M/pizslacker 2026
