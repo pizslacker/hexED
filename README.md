@@ -13,6 +13,11 @@ hexED v1.0.0 -- zero-dependency C99 hex editor
 
 A fast, zero-dependency terminal hex editor written in strict C99 (`-Wall -Wextra -pedantic`). Built for inspecting and patching raw binary files, boot sectors, ELF executables, and tracker modules directly in the terminal.
 
+## Usage
+```bash
+hexed [OPTIONS] [<file_or_device> [+OFFSET]]
+```
+
 ![hexed-FAT-disk](images/hexed-FAT-disk.png)
 *Figure 1: hexED reading a FAT block device.*
 
@@ -52,11 +57,6 @@ make check
 
 # Install to /usr/local/bin
 sudo make install
-```
-
-## Usage
-```bash
-hexed [OPTIONS] [<file_or_device> [+OFFSET]]
 ```
 
 ### Examples
