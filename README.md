@@ -57,6 +57,7 @@ sudo make install
 ## Usage
 ```bash
 hexed [OPTIONS] [<file_or_device> [+OFFSET]]
+```
 
 ### Examples
 ```bash
