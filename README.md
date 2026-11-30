@@ -8,12 +8,14 @@ _                 ______ _____
 | | | |  __/>  <  | |____| |__| |
 |_| |_|\___/_/\_\ |______|_____/ 
 
-hexED v0.9.0 -- zero-dependency C99 hex editor
+hexED v1.0.0 -- zero-dependency C99 hex editor
 ```
 
-![hexed](images/hexed.png)
+![hexed-FAT-disk](images/hexed-FAT-disk.png)
 
 A fast, zero-dependency terminal hex editor written in strict C99 (`-Wall -Wextra -pedantic`). Built for inspecting and patching raw binary files, boot sectors, ELF executables, and tracker modules directly in the terminal.
+
+![hexed-EFI-GPT-disk](images/hexed-EFI-GPT-disk.png)
 
 ## Features
 
