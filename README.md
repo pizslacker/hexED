@@ -11,24 +11,30 @@ _                 ______ _____
 hexED v1.0.0 -- zero-dependency C99 hex editor
 ```
 
-![hexed-FAT-disk](images/hexed-FAT-disk.png)
-
 A fast, zero-dependency terminal hex editor written in strict C99 (`-Wall -Wextra -pedantic`). Built for inspecting and patching raw binary files, boot sectors, ELF executables, and tracker modules directly in the terminal.
 
-![hexed-EFI-GPT-disk](images/hexed-EFI-GPT-disk.png)
+![hexed-FAT-disk](images/hexed-FAT-disk.png)
+*Figure 1: hexED reading a FAT block device.*
 
 ## Features
 
-- **Zero External Dependencies:** Pure C99 and POSIX `termios`—no `ncurses` or external libraries required.
-- **Flicker-Free Rendering:** Alternate screen buffer with single-write heap-buffered frame output and dynamic column scaling (`16` or `8` bytes per row).
+- **Zero External Dependencies:** Pure C99 (`-Wall -Wextra -pedantic`) and POSIX `termios`—no `ncurses` or external libraries required.
+- **Hybrid Memory & `mmap` Backing:** Loads files under 64 MB into RAM for full overwrite/insert/delete editing, and switches automatically to zero-copy `mmap` with a binary-searched sparse patch overlay for multi-gigabyte disk images and ISOs.
+- **Raw Block Device Inspection:** Detects Linux block devices (`/dev/sdX`, `/dev/nvme0n1`, `/dev/loop0`) via `S_ISBLK` and queries exact capacity with `BLKGETSIZE64` for safe inspection and in-place sector patching.
+- **Auto-Scaling Address Widths:** Dynamically scales offset columns between 8 digits (`<= 4 GB`), 12 digits (`> 4 GB` up to `256 TB`), and 16 digits (`> 256 TB`), adjusting row byte density (`16` or `8` bytes per row) to fit terminal width.
 - **Live Data Inspector:** Real-time decoding at the cursor offset for `u8`/`i8`, `u16`/`i16`, `u32`/`i32`, `u64`/`i64`, `f32`, and raw binary bits with instant Little-Endian / Big-Endian toggling (`Ctrl+E`).
-- **Magic-Byte Structure Highlighting:** Automatically detects and colorizes:
-  - **ELF Headers** (`\x7fELF` magic, 32/64-bit class, endianness, `e_type`, `e_machine`, `e_entry`)
-  - **MBR / x86 Boot Sectors** (446-byte bootstrap code, 4 partition table entries, `0x55AA` boot signature)
-  - **Amiga ProTracker Modules** (`M.K.`, `4CHN`, `8CHN` signatures and song title header)
+- **Magic-Byte Structure Highlighting:** Automatically detects, colorizes, and labels:
+  - **GUID Partition Tables (GPT):** `"EFI PART"` header fields at LBA 1 (`0x200`–`0x25B`), Protective MBR guard entry (`0xEE`), and GPT Partition Entry #1 (`0x400`–`0x47F`)
+  - **MBR / x86 Boot Sectors:** 446-byte bootstrap code, 4 partition table entries (`0x1BE`–`0x1FD`), and `0x55AA` boot signature
+  - **ELF Headers:** `\x7fELF` magic, 32/64-bit class, endianness, `e_type`, `e_machine`, and `e_entry`
+  - **Amiga ProTracker Modules:** `M.K.`, `4CHN`, `8CHN` signatures and song title header
+- **Centered Splash Screen & New Buffers:** Launching `hexED` with no arguments displays a centered ASCII banner; press `Insert` to create a binary buffer from scratch and `Ctrl+S` to save with an interactive `Save as:` prompt.
 - **Overwrite & Insert Modes:** Nibble-level hex editing and direct ASCII gutter editing with full undo/redo history (`Ctrl+Z` / `Ctrl+R`).
-- **Crash-Safe Atomic Saves:** Writes to a temporary file (`mkstemp`), flushes with `fsync`, preserves file permissions, and atomically replaces the target via `rename`.
-- **Search & Navigation:** Wrap-around ASCII or `hex:` byte-pattern search, direct hex/decimal offset jumping (`Ctrl+G` or## Building
+- **Crash-Safe Atomic Saves:** Writes regular files to a temporary file (`mkstemp`), flushes with `fsync`, preserves permissions, and atomically replaces the target via `rename`.
+- **Search & Navigation:** Wrap-around ASCII or `hex:` byte-pattern search (`/` and `n`), direct hex/decimal offset jumping (`Ctrl+G` or `+OFFSET` CLI flag), and SGR mouse click support.
+
+![hexed-EFI-GPT-disk](images/hexed-EFI-GPT-disk.png)
+*Figure 1: hexED reading a GPT/EFI block device.*
 
 ### Building
 ```bash
