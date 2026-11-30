@@ -9,7 +9,7 @@ Thank you for your interest in contributing to **hexED**! Whether you are report
    ```sh
    -std=c99 -Wall -Wextra -pedantic -D_POSIX_C_SOURCE=200809L
    ```
-3. **Hybrid Memory Safety:** Any feature reading or inspecting buffer contents must use buf_read_byte(), buf_read_slice(), and buf_is_dirty() rather than indexing st->data or st->dirty_map directly, ensuring compatibility with both heap-backed files (< 64 MB) and zero-copy mmap files / block devices (>= 64 MB).
+3. **Hybrid Memory Safety:** Any feature reading or inspecting buffer contents must use `buf_read_byte()`, `buf_read_slice()`, and `buf_is_dirty()` rather than indexing `st->data` or `st->dirty_map` directly, ensuring compatibility with both heap-backed files (< 64 MB) and zero-copy mmap files / block devices (`>= 64 MB`).
 
 4. **Strict Aliasing & Endian Safety:** Decode multi-byte integers and floating-point values using explicit byte shifts and memcpy rather than pointer casts.
 
