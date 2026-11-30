@@ -85,7 +85,7 @@ int main(int argc, char **argv) {
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("hexed %s\n",
+            printf("hexed %s\n"
                 "Written by k!M (pizslacker)\n",
                 HEXED_VERSION);
             return 0;
@@ -221,7 +221,12 @@ int main(int argc, char **argv) {
                 break;
 
             case KEY_INSERT:
-                st.mode = (st.mode == EDIT_MODE_OVERWRITE) ? EDIT_MODE_INSERT : EDIT_MODE_OVERWRITE;
+                if (st.is_mmap) {
+                    snprintf(st.status_msg, sizeof(st.status_msg),
+                             "Insert mode disabled for mmap files (>64 MB).");
+                } else {
+                    st.mode = (st.mode == EDIT_MODE_OVERWRITE) ? EDIT_MODE_INSERT : EDIT_MODE_OVERWRITE;
+                }
                 break;
 
             case KEY_CTRL_G: {

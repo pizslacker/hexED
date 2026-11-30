@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -35,6 +36,7 @@ bool buf_init(hexed_state_t *st) {
     st->focus  = EDIT_FOCUS_HEX;
     st->mode   = EDIT_MODE_OVERWRITE;
     st->endian = ENDIAN_LITTLE;
+    st->mmap_fd = -1;
 
     st->data = calloc(INITIAL_CAP, 1);
     st->dirty_map = calloc(INITIAL_CAP, sizeof(bool));
@@ -49,17 +51,121 @@ bool buf_init(hexed_state_t *st) {
 }
 
 void buf_free(hexed_state_t *st) {
+    if (st->is_mmap) {
+        if (st->data && st->data != MAP_FAILED && st->size > 0) {
+            munmap(st->data, st->size);
+        }
+        if (st->mmap_fd >= 0) {
+            close(st->mmap_fd);
+        }
+    } else {
+        free(st->data);
+        free(st->dirty_map);
+    }
+
+    free(st->patches);
     free(st->filename);
-    free(st->data);
-    free(st->dirty_map);
     free(st->undo_stack);
+
     st->filename   = NULL;
     st->data       = NULL;
     st->dirty_map  = NULL;
+    st->patches    = NULL;
     st->undo_stack = NULL;
+    st->is_mmap    = false;
+    st->mmap_fd    = -1;
+}
+
+/* Binary search in sorted sparse patch array. Returns true if found, sets *idx to index or insertion point. */
+static bool patch_find(const hexed_state_t *st, size_t offset, size_t *idx_out) {
+    size_t lo = 0;
+    size_t hi = st->patch_count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (st->patches[mid].offset < offset) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    *idx_out = lo;
+    return (lo < st->patch_count && st->patches[lo].offset == offset);
+}
+
+static bool patch_set(hexed_state_t *st, size_t offset, uint8_t val) {
+    size_t idx = 0;
+    bool exists = patch_find(st, offset, &idx);
+
+    /* If value matches original mmap byte, remove redundant patch */
+    if (val == st->data[offset]) {
+        if (exists) {
+            memmove(&st->patches[idx], &st->patches[idx + 1],
+                    (st->patch_count - idx - 1) * sizeof(patch_entry_t));
+            st->patch_count--;
+        }
+        return true;
+    }
+
+    if (exists) {
+        st->patches[idx].val = val;
+        return true;
+    }
+
+    if (st->patch_count == st->patch_cap) {
+        size_t new_cap = st->patch_cap ? st->patch_cap * 2 : 64;
+        patch_entry_t *tmp = realloc(st->patches, new_cap * sizeof(patch_entry_t));
+        if (!tmp) return false;
+        st->patches = tmp;
+        st->patch_cap = new_cap;
+    }
+
+    if (idx < st->patch_count) {
+        memmove(&st->patches[idx + 1], &st->patches[idx],
+                (st->patch_count - idx) * sizeof(patch_entry_t));
+    }
+    st->patches[idx].offset = offset;
+    st->patches[idx].val = val;
+    st->patch_count++;
+    return true;
+}
+
+uint8_t buf_read_byte(const hexed_state_t *st, size_t offset) {
+    if (!st->data || offset >= st->size) return 0;
+    if (st->is_mmap && st->patch_count > 0) {
+        size_t idx = 0;
+        if (patch_find(st, offset, &idx)) {
+            return st->patches[idx].val;
+        }
+    }
+    return st->data[offset];
+}
+
+void buf_read_slice(const hexed_state_t *st, size_t offset, uint8_t *dst, size_t len) {
+    if (!st->data || offset >= st->size || len == 0) return;
+    if (offset + len > st->size) len = st->size - offset;
+
+    memcpy(dst, st->data + offset, len);
+    if (st->is_mmap && st->patch_count > 0) {
+        size_t idx = 0;
+        patch_find(st, offset, &idx);
+        while (idx < st->patch_count && st->patches[idx].offset < offset + len) {
+            dst[st->patches[idx].offset - offset] = st->patches[idx].val;
+            idx++;
+        }
+    }
+}
+
+bool buf_is_dirty(const hexed_state_t *st, size_t offset) {
+    if (offset >= st->size) return false;
+    if (st->is_mmap) {
+        size_t idx = 0;
+        return patch_find(st, offset, &idx);
+    }
+    return st->dirty_map ? st->dirty_map[offset] : false;
 }
 
 static bool buf_ensure_cap(hexed_state_t *st, size_t needed) {
+    if (st->is_mmap) return false;
     if (needed <= st->capacity) return true;
     size_t new_cap = st->capacity ? st->capacity : INITIAL_CAP;
     while (new_cap < needed) {
@@ -101,30 +207,57 @@ bool buf_load_file(hexed_state_t *st, const char *path) {
         return false;
     }
 
-    FILE *fp = fopen(path, "rb");
-    if (!fp) return false;
-
     size_t fsize = (size_t)sb.st_size;
-    if (!buf_ensure_cap(st, fsize > 0 ? fsize : 1)) {
-        fclose(fp);
-        return false;
-    }
 
-    if (fsize > 0) {
-        size_t nread = fread(st->data, 1, fsize, fp);
-        if (nread != fsize && ferror(fp)) {
+    /* Large file path (>= 64 MB): zero-copy mmap + sparse patch overlay */
+    if (fsize >= MMAP_THRESHOLD) {
+        int fd = open(path, O_RDONLY);
+        if (fd < 0) return false;
+
+        void *mapped = mmap(NULL, fsize, PROT_READ, MAP_PRIVATE, fd, 0);
+        if (mapped == MAP_FAILED) {
+            close(fd);
+            return false;
+        }
+
+        /* Release initial heap buffers */
+        free(st->data);
+        free(st->dirty_map);
+        st->dirty_map = NULL;
+        st->capacity = 0;
+
+        st->data = (uint8_t *)mapped;
+        st->size = fsize;
+        st->is_mmap = true;
+        st->mmap_fd = fd;
+        st->patch_count = 0;
+        st->mode = EDIT_MODE_OVERWRITE;
+    } else {
+        /* Standard heap-backed path for files < 64 MB */
+        FILE *fp = fopen(path, "rb");
+        if (!fp) return false;
+
+        if (!buf_ensure_cap(st, fsize > 0 ? fsize : 1)) {
             fclose(fp);
             return false;
         }
-        st->size = nread;
-    } else {
-        st->size = 0;
+
+        if (fsize > 0) {
+            size_t nread = fread(st->data, 1, fsize, fp);
+            if (nread != fsize && ferror(fp)) {
+                fclose(fp);
+                return false;
+            }
+            st->size = nread;
+        } else {
+            st->size = 0;
+        }
+        fclose(fp);
+        memset(st->dirty_map, 0, st->capacity * sizeof(bool));
     }
-    fclose(fp);
 
     free(st->filename);
     st->filename = strdup(path);
-    memset(st->dirty_map, 0, st->capacity * sizeof(bool));
     st->modified = false;
     st->undo_count = 0;
     st->undo_pos = 0;
@@ -138,17 +271,22 @@ bool buf_load_file(hexed_state_t *st, const char *path) {
 bool buf_write_byte(hexed_state_t *st, size_t offset, uint8_t val) {
     if (st->read_only) return false;
 
-    if (offset == st->size) {
+    if (offset == st->size && !st->is_mmap) {
         return buf_insert_byte(st, offset, val);
     }
-    if (offset > st->size) return false;
+    if (offset >= st->size) return false;
 
-    uint8_t old = st->data[offset];
+    uint8_t old = buf_read_byte(st, offset);
     if (old == val) return true;
 
-    st->data[offset] = val;
-    st->dirty_map[offset] = true;
-    st->modified = true;
+    if (st->is_mmap) {
+        if (!patch_set(st, offset, val)) return false;
+        st->modified = (st->patch_count > 0);
+    } else {
+        st->data[offset] = val;
+        st->dirty_map[offset] = true;
+        st->modified = true;
+    }
 
     undo_entry_t e = {
         .offset = offset,
@@ -162,7 +300,7 @@ bool buf_write_byte(hexed_state_t *st, size_t offset, uint8_t val) {
 }
 
 bool buf_insert_byte(hexed_state_t *st, size_t offset, uint8_t val) {
-    if (st->read_only || offset > st->size) return false;
+    if (st->read_only || st->is_mmap || offset > st->size) return false;
     if (!buf_ensure_cap(st, st->size + 1)) return false;
 
     if (offset < st->size) {
@@ -187,7 +325,7 @@ bool buf_insert_byte(hexed_state_t *st, size_t offset, uint8_t val) {
 }
 
 bool buf_delete_byte(hexed_state_t *st, size_t offset) {
-    if (st->read_only || offset >= st->size) return false;
+    if (st->read_only || st->is_mmap || offset >= st->size) return false;
 
     uint8_t old = st->data[offset];
     if (offset + 1 < st->size) {
@@ -213,11 +351,15 @@ bool buf_undo(hexed_state_t *st) {
     if (st->undo_pos == 0) return false;
     undo_entry_t e = st->undo_stack[--st->undo_pos];
 
-    if (e.is_insert) {
+    if (st->is_mmap) {
+        patch_set(st, e.offset, e.old_val);
+        st->modified = (st->patch_count > 0);
+    } else if (e.is_insert) {
         memmove(st->data + e.offset, st->data + e.offset + 1, st->size - e.offset - 1);
         memmove(st->dirty_map + e.offset, st->dirty_map + e.offset + 1,
                 (st->size - e.offset - 1) * sizeof(bool));
         st->size--;
+        st->modified = (st->undo_pos > 0);
     } else if (e.is_delete) {
         if (!buf_ensure_cap(st, st->size + 1)) return false;
         memmove(st->data + e.offset + 1, st->data + e.offset, st->size - e.offset);
@@ -226,13 +368,14 @@ bool buf_undo(hexed_state_t *st) {
         st->data[e.offset] = e.old_val;
         st->dirty_map[e.offset] = true;
         st->size++;
+        st->modified = (st->undo_pos > 0);
     } else {
         st->data[e.offset] = e.old_val;
+        st->modified = (st->undo_pos > 0);
     }
 
     st->cursor = (e.offset < st->size) ? e.offset : (st->size > 0 ? st->size - 1 : 0);
     st->nibble_idx = 0;
-    st->modified = (st->undo_pos > 0);
     return true;
 }
 
@@ -240,7 +383,10 @@ bool buf_redo(hexed_state_t *st) {
     if (st->undo_pos >= st->undo_count) return false;
     undo_entry_t e = st->undo_stack[st->undo_pos++];
 
-    if (e.is_insert) {
+    if (st->is_mmap) {
+        patch_set(st, e.offset, e.new_val);
+        st->modified = (st->patch_count > 0);
+    } else if (e.is_insert) {
         if (!buf_ensure_cap(st, st->size + 1)) return false;
         memmove(st->data + e.offset + 1, st->data + e.offset, st->size - e.offset);
         memmove(st->dirty_map + e.offset + 1, st->dirty_map + e.offset,
@@ -248,19 +394,34 @@ bool buf_redo(hexed_state_t *st) {
         st->data[e.offset] = e.new_val;
         st->dirty_map[e.offset] = true;
         st->size++;
+        st->modified = true;
     } else if (e.is_delete) {
         memmove(st->data + e.offset, st->data + e.offset + 1, st->size - e.offset - 1);
         memmove(st->dirty_map + e.offset, st->dirty_map + e.offset + 1,
                 (st->size - e.offset - 1) * sizeof(bool));
         st->size--;
+        st->modified = true;
     } else {
         st->data[e.offset] = e.new_val;
         st->dirty_map[e.offset] = true;
+        st->modified = true;
     }
 
     st->cursor = (e.offset < st->size) ? e.offset : (st->size > 0 ? st->size - 1 : 0);
     st->nibble_idx = 0;
-    st->modified = true;
+    return true;
+}
+
+static bool write_all(int fd, const uint8_t *buf, size_t len) {
+    size_t written = 0;
+    while (written < len) {
+        ssize_t n = write(fd, buf + written, len - written);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        written += (size_t)n;
+    }
     return true;
 }
 
@@ -281,20 +442,28 @@ bool buf_save_atomic(hexed_state_t *st) {
         return false;
     }
 
-    size_t written = 0;
-    while (written < st->size) {
-        ssize_t n = write(fd, st->data + written, st->size - written);
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            close(fd);
-            unlink(tmp_path);
-            free(tmp_path);
-            return false;
+    bool ok = true;
+    if (st->is_mmap) {
+        /* Stream mmap base segments interleaved with sparse patches */
+        size_t pos = 0;
+        for (size_t i = 0; i < st->patch_count && ok; i++) {
+            size_t poff = st->patches[i].offset;
+            if (poff > pos) {
+                ok = write_all(fd, st->data + pos, poff - pos);
+            }
+            if (ok) {
+                ok = write_all(fd, &st->patches[i].val, 1);
+            }
+            pos = poff + 1;
         }
-        written += (size_t)n;
+        if (ok && pos < st->size) {
+            ok = write_all(fd, st->data + pos, st->size - pos);
+        }
+    } else {
+        ok = write_all(fd, st->data, st->size);
     }
 
-    if (fsync(fd) < 0) {
+    if (!ok || fsync(fd) < 0) {
         close(fd);
         unlink(tmp_path);
         free(tmp_path);
@@ -311,9 +480,27 @@ bool buf_save_atomic(hexed_state_t *st) {
         free(tmp_path);
         return false;
     }
-
     free(tmp_path);
-    memset(st->dirty_map, 0, st->capacity * sizeof(bool));
+
+    if (st->is_mmap) {
+        /* Remap updated file so base reflects saved patches */
+        int new_fd = open(st->filename, O_RDONLY);
+        if (new_fd >= 0) {
+            void *new_map = mmap(NULL, st->size, PROT_READ, MAP_PRIVATE, new_fd, 0);
+            if (new_map != MAP_FAILED) {
+                munmap(st->data, st->size);
+                close(st->mmap_fd);
+                st->data = (uint8_t *)new_map;
+                st->mmap_fd = new_fd;
+            } else {
+                close(new_fd);
+            }
+        }
+        st->patch_count = 0;
+    } else {
+        memset(st->dirty_map, 0, st->capacity * sizeof(bool));
+    }
+
     st->modified = false;
     return true;
 }

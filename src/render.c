@@ -144,14 +144,15 @@ void render_refresh_screen(hexed_state_t *st) {
     char header[256];
     const char *fname = st->filename ? st->filename : "[No Name]";
     snprintf(header, sizeof(header),
-             " hexed v%s | %s%s%s | %zu bytes (0x%zX) | %s | %s ",
-             HEXED_VERSION,
-             fname,
-             st->modified ? " [+]" : "",
-             st->read_only ? " [RO]" : "",
-             st->size, st->size,
-             st->mode == EDIT_MODE_OVERWRITE ? "OVR" : "INS",
-             st->focus == EDIT_FOCUS_HEX ? "HEX" : "ASCII");
+         " hexED v%s | %s%s%s%s | %zu bytes (0x%zX) | %s | %s ",
+         HEXED_VERSION,
+         fname,
+         st->modified ? " [+]" : "",
+         st->read_only ? " [RO]" : "",
+         st->is_mmap ? " [MMAP]" : "",
+         st->size, st->size,
+         st->mode == EDIT_MODE_OVERWRITE ? "OVR" : "INS",
+         st->focus == EDIT_FOCUS_HEX ? "HEX" : "ASCII");
 
     ab_str(&ab, "\033[7m");
     int hlen = (int)strlen(header);
@@ -180,9 +181,9 @@ void render_refresh_screen(hexed_state_t *st) {
                 if (c == st->bytes_per_row / 2) ab_str(&ab, " ");
                 size_t idx = row_addr + c;
                 if (idx < st->size) {
-                    uint8_t b = st->data[idx];
+                   uint8_t b = buf_read_byte(st, idx);
                     bool is_cur = (idx == st->cursor);
-                    bool is_dirty = st->dirty_map[idx];
+                    bool is_dirty = buf_is_dirty(st, idx);
                     byte_tag_t tag = inspect_tag_byte(st, idx, NULL);
 
                     char hex_pair[4];

@@ -70,7 +70,9 @@ void inspect_at(const hexed_state_t *st, size_t offset, inspector_values_t *out)
 
     size_t avail = st->size - offset;
     out->avail = avail;
-    const uint8_t *p = st->data + offset;
+    uint8_t p[8] = {0};
+size_t to_read = (avail < 8) ? avail : 8;
+buf_read_slice(st, offset, p, to_read);
 
     out->u8 = p[0];
     memcpy(&out->i8, &out->u8, sizeof(int8_t));
