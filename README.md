@@ -79,7 +79,7 @@ sudo hexed -r /dev/nvme0n1 +0x200
 hexed/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml           # GCC/Clang matrix builds, unit tests & ASan/UBSan checks
+│       └── main.yml         # GCC/Clang matrix builds, unit tests & ASan/UBSan checks
 ├── src/
 │   ├── hexed.h              # Core state struct, enums, keycodes & module declarations
 │   ├── main.c               # CLI parsing, event loop, SGR mouse & keyboard input
