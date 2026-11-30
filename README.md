@@ -54,10 +54,9 @@ make check
 sudo make install
 ```
 
-### Usage
+## Usage
 ```bash
-hexed [OPTIONS] <file> [+OFFSET]
-```
+hexed [OPTIONS] [<file_or_device> [+OFFSET]]
 
 ### Examples
 ```bash
@@ -69,4 +68,7 @@ hexed boot.bin +0x1FE
 
 # Open a system binary in read-only mode
 hexed -r /bin/ls
+
+# Inspect a GPT partition table on a raw block device in read-only mode
+sudo hexed -r /dev/nvme0n1 +0x200
 ```
