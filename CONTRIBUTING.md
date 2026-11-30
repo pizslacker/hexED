@@ -30,8 +30,11 @@ make clean && make sanitize && ./test_hexed
 ### Pull Request Checklist
 
 [ ] Code follows existing C99 formatting (4-space indentation, `snake_case` functions/variables, `_t` typedefs).
+
 [ ] New functionality (such as new file-header taggers in `src/inspector.c` or search helpers in `src/search.c`) includes unit tests in `tests/test_hexed.c`.
+
 [ ] make check and make sanitize pass with zero errors, warnings, or memory leaks.
+
 [ ] CLI flags or keybinding changes are documented in `README.md` and `hexed.1`.
 
 ### Reporting Issues
