@@ -159,6 +159,7 @@ typedef struct {
 bool    buf_init(hexed_state_t *st);
 void    buf_free(hexed_state_t *st);
 bool    buf_load_file(hexed_state_t *st, const char *path);
+bool    buf_load_stream(hexed_state_t *st, int fd);
 uint8_t buf_read_byte(const hexed_state_t *st, size_t offset);
 void    buf_read_slice(const hexed_state_t *st, size_t offset, uint8_t *dst, size_t len);
 bool    buf_is_dirty(const hexed_state_t *st, size_t offset);

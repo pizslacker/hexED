@@ -303,6 +303,40 @@ bool buf_load_file(hexed_state_t *st, const char *path) {
     return true;
 }
 
+bool buf_load_stream(hexed_state_t *st, int fd) {
+    uint8_t chunk[65536];
+    size_t total = 0;
+
+    while (1) {
+        ssize_t n = read(fd, chunk, sizeof(chunk));
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) break; /* EOF */
+
+        if (!buf_ensure_cap(st, total + (size_t)n)) {
+            return false;
+        }
+        memcpy(st->data + total, chunk, (size_t)n);
+        total += (size_t)n;
+    }
+
+    st->size = total;
+    st->is_mmap = false;
+    st->is_block_dev = false;
+    if (st->dirty_map && st->capacity > 0) {
+        memset(st->dirty_map, 0, st->capacity * sizeof(bool));
+    }
+
+    free(st->filename);
+    st->filename = NULL;
+    st->modified = false;
+    st->undo_count = 0;
+    st->undo_pos = 0;
+    return true;
+}
+
 bool buf_write_byte(hexed_state_t *st, size_t offset, uint8_t val) {
     if (st->read_only) return false;
 

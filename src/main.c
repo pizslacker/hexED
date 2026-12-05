@@ -24,6 +24,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 static volatile sig_atomic_t resize_pending = 0;
 
@@ -118,8 +120,38 @@ int main(int argc, char **argv) {
     }
 
     if (!filepath) {
-        /* Launch with an empty buffer to display the centered splash screen */
-        st.cursor = 0;
+        if (!isatty(STDIN_FILENO)) {
+            /* Drain piped binary data from stdin before switching stdin to /dev/tty */
+            if (!buf_load_stream(&st, STDIN_FILENO)) {
+                fprintf(stderr, "hexed: failed reading from stdin: %s\n", strerror(errno));
+                buf_free(&st);
+                return 1;
+            }
+
+            int tty_fd = open("/dev/tty", O_RDONLY);
+            if (tty_fd < 0) {
+                fprintf(stderr, "hexed: cannot open /dev/tty for interactive input: %s\n",
+                        strerror(errno));
+                buf_free(&st);
+                return 1;
+            }
+            if (dup2(tty_fd, STDIN_FILENO) < 0) {
+                fprintf(stderr, "hexed: dup2(/dev/tty) failed: %s\n", strerror(errno));
+                close(tty_fd);
+                buf_free(&st);
+                return 1;
+            }
+            close(tty_fd);
+
+            if (st.size > 0) {
+                st.cursor = (start_offset < st.size) ? start_offset : st.size - 1;
+            }
+            snprintf(st.status_msg, sizeof(st.status_msg),
+                     "Loaded %zu bytes from stdin (Ctrl+S to Save As).", st.size);
+        } else {
+            /* Interactive launch with no file: show centered splash screen */
+            st.cursor = 0;
+        }
         if (force_ro) st.read_only = true;
     } else {
         if (!buf_load_file(&st, filepath)) {
