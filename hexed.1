@@ -1,23 +1,48 @@
-.TH HEXED 1 "November 2026" "hexed 1.1.0" "User Commands"
+.TH HEXED 1 "December 2026" "hexED 1.1.0" "User Commands"
 .SH NAME
-hexed \- zero-dependency terminal hex and binary editor
+hexed \- zero-dependency terminal hex, binary, and block device editor
 .SH SYNOPSIS
 .B hexed
 [\fB\-r\fR]
 [\fB\-v\fR]
 [\fB\-h\fR]
-.I file
-[\fB+\fIOFFSET\fR]
+[\fIfile_or_device\fR [\fB+\fIOFFSET\fR]]
 .SH DESCRIPTION
 .B hexed
-is a lightweight, zero-dependency terminal hexadecimal and binary editor written in C99.
-It provides a dual-pane hex/ASCII viewport, SGR mouse navigation, nibble-level overwrite and insert editing, undo/redo history, atomic file saving, and a live data inspector with automatic header detection for ELF binaries, 512-byte MBR boot sectors, and Amiga ProTracker (.mod) files.
+(hexED) is a lightweight, zero-dependency terminal hexadecimal and binary editor written in strict C99.
+It provides a dual-pane hex/ASCII viewport with auto-scaling address widths (8, 12, or 16 hex digits), SGR mouse navigation, nibble-level overwrite and insert editing, undo/redo history, crash-safe atomic file saving, and a live data inspector with automatic structure highlighting for GUID Partition Tables (GPT), MBR boot sectors, ELF binaries, and Amiga ProTracker (.mod) files.
+.PP
+When invoked with no
+.I file_or_device
+argument:
+.IP \(bu 2
+If standard input is a terminal (\fBisatty\fR(3)),
+.B hexed
+displays a centered splash screen and allows creating a new binary buffer from scratch via the
+.B Insert
+key.
+.IP \(bu 2
+If standard input is piped or redirected (\fB!isatty(STDIN_FILENO)\fR),
+.B hexed
+drains the binary stream into memory until EOF and reopens
+.I /dev/tty
+onto standard input for interactive terminal navigation, editing, and saving via the
+.B Save as:
+prompt.
+.PP
+Files larger than 64 MB and Linux block devices (detected via
+.BR S_ISBLK (3)
+and sized via
+.BR BLKGETSIZE64 )
+are mapped zero-copy with
+.BR mmap (2)
+using a sparse in-memory patch overlay.
 .SH OPTIONS
 .TP
 .B \-r
 Open
-.I file
-in read-only mode, preventing accidental modifications or writes.
+.I file_or_device
+(or piped input) in read-only mode, preventing accidental modifications or writes.
 .TP
 .B \-v, \-\-version
 Print version information and exit.
@@ -28,7 +53,7 @@ Display brief usage summary and exit.
 .BI + OFFSET
 Jump immediately to
 .I OFFSET
-on startup. Accepts decimal values (e.g., \fB+510\fR) or hexadecimal values prefixed with \fB0x\fR (e.g., \fB+0x1FE\fR).
+on startup. Accepts decimal values (e.g., \fB+512\fR) or hexadecimal values prefixed with \fB0x\fR (e.g., \fB+0x200\fR).
 .SH KEYBINDINGS
 .TP
 .B Arrow Keys / Left Click
@@ -44,7 +69,7 @@ Scroll up or down by one screen page.
 Switch active input focus between the hexadecimal grid and the ASCII gutter.
 .TP
 .B Insert
-Toggle between Overwrite (\fBOVR\fR) and Insert (\fBINS\fR) editing modes.
+Toggle between Overwrite (\fBOVR\fR) and Insert (\fBINS\fR) editing modes. Disabled for \fBmmap\fR-backed large files and block devices so byte offsets remain fixed.
 .TP
 .B Delete
 Delete the byte under the cursor (when in Insert mode).
@@ -56,7 +81,7 @@ Toggle the live data inspector between Little-Endian (\fBLE\fR) and Big-Endian (
 Prompt for a target byte offset in hexadecimal (\fB0x...\fR) or decimal and jump to it.
 .TP
 .B /
-Search forward with wrap-around for an ASCII string (e.g., \fBELF\fR) or a hexadecimal byte sequence prefixed with \fBhex:\fR (e.g., \fBhex:55 aa\fR).
+Search forward with wrap-around for an ASCII string (e.g., \fBEFI PART\fR) or a hexadecimal byte sequence prefixed with \fBhex:\fR (e.g., \fBhex:55 aa\fR).
 .TP
 .B n
 Repeat the last search when focused in the hex grid.
@@ -65,10 +90,27 @@ Repeat the last search when focused in the hex grid.
 Undo or redo byte modifications.
 .TP
 .B Ctrl+S
-Atomically save changes to disk using a temporary file, \fBfsync\fR(2), and \fBrename\fR(2).
+Save changes to disk. Regular files are written atomically using a temporary file, \fBfsync\fR(2), and \fBrename\fR(2). Unnamed buffers (including piped \fBstdin\fR streams) prompt for a target path (\fBSave as:\fR), and block devices write modified bytes directly in-place.
 .TP
 .B Ctrl+Q
 Exit \fBhexed\fR. If unsaved modifications exist, press \fBCtrl+Q\fR a second time to confirm quitting without saving.
+.SH EXAMPLES
+.TP
+.B hexed
+Launch with the centered splash screen to create a new binary buffer.
+.TP
+.B hexed boot.bin +0x1FE
+Open \fIboot.bin\fR and jump directly to the 0x55AA MBR boot signature.
+.TP
+.B sudo hexed \-r /dev/nvme0n1 +0x200
+Inspect the GPT header (\fBEFI PART\fR) at LBA 1 on an NVMe drive in read-only mode.
+.TP
+.B head \-c 4096 /dev/urandom | hexed +0x40
+Pipe 4 KB of binary data from standard input into \fBhexed\fR and jump to offset 0x40.
+.SH FILES
+.TP
+.I /dev/tty
+Reopened onto standard input when reading binary streams from a pipe so interactive raw-mode keybindings remain functional.
 .SH AUTHOR
 Written by Kim (pizslacker).
 .SH LICENSE
