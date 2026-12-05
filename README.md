@@ -1,14 +1,14 @@
 # hexED
 
 ```text
-_                 ______ _____  
-| |               |  ____|  __ \ 
-| |__   _____  __ | |__  | |  | |
-| '_ \ / _ \ \/ / |  __| | |  | |
-| | | |  __/>  <  | |____| |__| |
-|_| |_|\___/_/\_\ |______|_____/ 
+    _                 ______ _____  
+    | |               |  ____|  __ \ 
+    | |__   _____  __ | |__  | |  | |
+    | '_ \ / _ \ \/ / |  __| | |  | |
+    | | | |  __/>  <  | |____| |__| |
+    |_| |_|\___/_/\_\ |______|_____/ 
 
-hexED v1.0.0 -- zero-dependency C99 hex editor
+hexED v1.1.0 -- zero-dependency C99 hex editor
 ```
 
 A fast, zero-dependency terminal hex editor written in strict C99 (`-Wall -Wextra -pedantic`). Built for inspecting and patching raw binary files, boot sectors, ELF executables, and tracker modules directly in the terminal.
