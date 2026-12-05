@@ -1,0 +1,21 @@
+# Compiled binaries
+hexed
+test_hexed
+
+# Object files & dependency files
+*.o
+*.d
+*.a
+*.so
+
+# Sanitizer / debug artifacts & core dumps
+*.out
+*.gcov
+*.gcda
+*.gcno
+core
+vgcore.*
+
+# Atomic save temporary files & test scratch files
+*.tmp.*
+/tmp/hexed_*
