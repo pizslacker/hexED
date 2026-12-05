@@ -437,6 +437,70 @@ static void test_render_addr_digits(void) {
 #endif
 }
 
+static void test_stream_load(void) {
+    /* 1. Multi-chunk binary stream exceeding the 64 KB internal read chunk */
+    int pfd[2];
+    ASSERT_EQ_INT(pipe(pfd), 0);
+
+    /* Stay under Linux's 65,536-byte pipe buffer capacity when writing before reading */
+    const size_t stream_len = 32768;
+    uint8_t *src = malloc(stream_len);
+    ASSERT_TRUE(src != NULL);
+    for (size_t i = 0; i < stream_len; i++) {
+        src[i] = (uint8_t)((i * 31 + 7) & 0xFF);
+    }
+    /* Plant ELF magic at offset 0 to verify tagger works on streamed buffers */
+    src[0] = 0x7F;
+    src[1] = 'E';
+    src[2] = 'L';
+    src[3] = 'F';
+
+    /* Write in chunks and close write end to signal EOF */
+    size_t sent = 0;
+    while (sent < stream_len) {
+        size_t step = (stream_len - sent > 8192) ? 8192 : (stream_len - sent);
+        ssize_t n = write(pfd[1], src + sent, step);
+        ASSERT_TRUE(n > 0);
+        sent += (size_t)n;
+    }
+    close(pfd[1]);
+
+    hexed_state_t st;
+    ASSERT_TRUE(buf_init(&st));
+    ASSERT_TRUE(buf_load_stream(&st, pfd[0]));
+    close(pfd[0]);
+
+    ASSERT_EQ_UINT(st.size, stream_len);
+    ASSERT_TRUE(st.filename == NULL);
+    ASSERT_TRUE(!st.is_mmap);
+    ASSERT_TRUE(!st.is_block_dev);
+    ASSERT_TRUE(!st.modified);
+    ASSERT_EQ_INT(memcmp(st.data, src, stream_len), 0);
+    ASSERT_EQ_INT(inspect_tag_byte(&st, 0, NULL), TAG_ELF_HEADER);
+
+    /* Verify editing works on streamed buffer */
+    ASSERT_TRUE(buf_write_byte(&st, 4, 0x02));
+    ASSERT_TRUE(st.modified);
+    ASSERT_EQ_UINT(buf_read_byte(&st, 4), 0x02);
+
+    buf_free(&st);
+    free(src);
+
+    /* 2. Empty pipe (immediate EOF -> 0-byte buffer) */
+    ASSERT_EQ_INT(pipe(pfd), 0);
+    close(pfd[1]);
+
+    ASSERT_TRUE(buf_init(&st));
+    ASSERT_TRUE(buf_load_stream(&st, pfd[0]));
+    close(pfd[0]);
+
+    ASSERT_EQ_UINT(st.size, 0);
+    ASSERT_TRUE(st.filename == NULL);
+    ASSERT_TRUE(!st.modified);
+
+    buf_free(&st);
+}
+
 int main(void) {
     test_buffer_edits_and_undo_redo();
     test_atomic_save_and_load();
@@ -446,6 +510,7 @@ int main(void) {
     test_search_patterns();
     test_mmap_sparse_patching();
     test_render_addr_digits();
+    test_stream_load();
 
     if (tests_failed == 0) {
         printf("PASS: %d/%d assertions passed.\n", tests_run, tests_run);
