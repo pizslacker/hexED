@@ -11,7 +11,7 @@
 hexED v1.1.0 -- zero-dependency C99 hex editor
 ```
 
-A fast, zero-dependency terminal hex editor written in strict C99 (`-Wall -Wextra -pedantic`). Built for inspecting and patching raw binary files, boot sectors, ELF executables, and tracker modules directly in the terminal.
+A fast, zero-dependency terminal (`CLI`) hex editor written in strict C99 (`-Wall -Wextra -pedantic`). Built for inspecting and patching raw binary files, boot sectors, ELF executables, and tracker modules directly in the terminal.
 
 ## Usage
 ```bash
