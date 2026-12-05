@@ -10,6 +10,7 @@ CORE_OBJS   := src/buffer.o src/inspector.o src/search.o src/render.o
 
 PREFIX  ?= /usr/local
 BINDIR  := $(PREFIX)/bin
+MANDIR   ?= $(PREFIX)/share/man/man1
 
 .PHONY: all debug release sanitize check clean install uninstall
 
@@ -39,8 +40,9 @@ src/%.o: src/%.c src/hexed.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 install: release
-	install -d $(DESTDIR)$(BINDIR)
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)
 	install -m 755 $(TARGET) $(DESTDIR)$(BINDIR)/$(TARGET)
+	install -m 644 hexed.1 $(DESTDIR)$(MANDIR)/hexed.1
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(TARGET)
