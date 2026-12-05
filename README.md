@@ -25,6 +25,7 @@ hexed [OPTIONS] [<file_or_device> [+OFFSET]]
 
 - **Zero External Dependencies:** Pure C99 (`-Wall -Wextra -pedantic`) and POSIX `termios`—no `ncurses` or external libraries required.
 - **Hybrid Memory & `mmap` Backing:** Loads files under 64 MB into RAM for full overwrite/insert/delete editing, and switches automatically to zero-copy `mmap` with a binary-searched sparse patch overlay for multi-gigabyte disk images and ISOs.
+- **Piped `stdin` Streaming:** Pipe binary streams directly from command pipelines (e.g., `dd`, `xxd -r`, `objcopy`, or `curl`) into `hexED`; standard input is drained into RAM before reopening `/dev/tty` for interactive keyboard/mouse inspection and `Save as:` export.
 - **Raw Block Device Inspection:** Detects Linux block devices (`/dev/sdX`, `/dev/nvme0n1`, `/dev/loop0`) via `S_ISBLK` and queries exact capacity with `BLKGETSIZE64` for safe inspection and in-place sector patching.
 - **Auto-Scaling Address Widths:** Dynamically scales offset columns between 8 digits (`<= 4 GB`), 12 digits (`> 4 GB` up to `256 TB`), and 16 digits (`> 256 TB`), adjusting row byte density (`16` or `8` bytes per row) to fit terminal width.
 - **Live Data Inspector:** Real-time decoding at the cursor offset for `u8`/`i8`, `u16`/`i16`, `u32`/`i32`, `u64`/`i64`, `f32`, and raw binary bits with instant Little-Endian / Big-Endian toggling (`Ctrl+E`).
@@ -61,17 +62,23 @@ sudo make install
 
 ### Examples
 ```bash
+# Launch with the centered splash screen (press Insert to start a new buffer)
+hexed
+
 # Open a binary at byte offset 0
 hexed firmware.bin
 
 # Jump straight to the MBR boot signature at 0x1FE
 hexed boot.bin +0x1FE
 
-# Open a system binary in read-only mode
-hexed -r /bin/ls
-
 # Inspect a GPT partition table on a raw block device in read-only mode
 sudo hexed -r /dev/nvme0n1 +0x200
+
+# Pipe a binary stream from stdin and jump to offset 0x40
+head -c 4096 /dev/urandom | hexed +0x40
+
+# Inspect the first 512 bytes (MBR sector) of a drive via dd
+sudo dd if=/dev/nvme0n1 bs=512 count=1 status=none | hexed
 ```
 
 ### Project structure
