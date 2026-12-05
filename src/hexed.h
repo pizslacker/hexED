@@ -23,7 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define HEXED_VERSION  "1.0.0"
+#define HEXED_VERSION  "1.1.0"
 #define MMAP_THRESHOLD (64ULL * 1024ULL * 1024ULL) /* 64 MB */
 
 typedef enum {
